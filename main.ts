@@ -8,11 +8,13 @@
 //     3h/6h/12h (weights 0.5/0.3/0.2) divided by trailing hourly volatility
 //     scaled by sqrt(lookback). This favours steady trends over one-bar spikes
 //     in the wildest memecoins.
-//   * Regime filter: if the median symbol's score is positive (broad uptrend),
-//     hold the top 4 at ~24.2% each (near fully invested, under the 25% cap).
-//     If the median is negative, hold the same top 4 at only 10% each and keep
-//     ~60% in cash — in a falling tape, cash is what beats buy-and-hold, while
-//     the small long book still participates if the tape turns.
+//   * Regime filter: if the median symbol's score is clearly positive
+//     (> 0.15, a broad uptrend rather than noise), hold the top 4 at ~24.2%
+//     each (near fully invested, under the 25% cap). Otherwise hold the same
+//     top 4 at only 10% each and keep ~60% in cash — in a flat or falling
+//     tape, cash is what beats buy-and-hold, while the small long book still
+//     participates if the tape turns. Hourly volatility is floored at 0.2%
+//     in the score so a dead-flat symbol cannot top the ranking on noise.
 //   * Hysteresis: a held symbol that still ranks in the top 6 is kept instead
 //     of churned for a marginally higher-ranked name; hourly fees (10bps each
 //     way plus slippage/impact) punish needless rotation.
@@ -65,7 +67,9 @@ function score(symbol: string): number | null {
   if (rets.length > 2) {
     const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
     sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / rets.length);
-    if (!(sd > 0)) sd = 0.01;
+    // Floor hourly vol at 0.2%: a dead-flat (stale/halted) symbol must not
+    // earn an unbounded score from a trivial drift divided by ~zero vol.
+    if (!(sd > 0.002)) sd = 0.002;
   }
   let total = 0;
   for (const [weight, lookback] of [[0.5, 3], [0.3, 6], [0.2, 12]] as const) {
@@ -99,7 +103,10 @@ function chooseTarget(state: BarsState, fraction: number): Map<string, number> {
   }
   const values = scored.map((x) => x.value).sort((a, b) => a - b);
   const median = values.length ? values[Math.floor(values.length / 2)] : 0;
-  const weight = (median > 0 ? UP_WEIGHT : DOWN_WEIGHT) * fraction;
+  // Regime hysteresis: a barely-positive median is noise, not a broad
+  // uptrend, so require a clear positive drift before going near-fully
+  // invested; a flat tape keeps the defensive 40%-invested posture.
+  const weight = (median > 0.15 ? UP_WEIGHT : DOWN_WEIGHT) * fraction;
   return new Map(chosen.map((symbol) => [symbol, weight]));
 }
 

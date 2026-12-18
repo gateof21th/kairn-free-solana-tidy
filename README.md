@@ -14,12 +14,15 @@ Regime-aware cross-sectional momentum bot for the hourly Solana bars replay
   every 24 bars after that.
 - **Score:** volatility-normalised momentum — log returns over 3h/6h/12h
   (weights 0.5/0.3/0.2) divided by trailing hourly volatility scaled by
-  sqrt(lookback), favouring steady trends over one-bar spikes.
-- **Regime filter:** if the median symbol's score is positive (broad uptrend),
-  hold the top 4 symbols at ~24.2% each (near fully invested under the 25%
-  weight cap). If the median is negative, hold the top 4 at only 10% each and
-  keep ~60% in cash — in a falling tape cash is what beats buy-and-hold, while
-  the small long book still participates if the tape turns.
+  sqrt(lookback), favouring steady trends over one-bar spikes. Hourly
+  volatility is floored at 0.2% so a dead-flat (stale/halted) symbol cannot
+  top the ranking on a trivial drift divided by near-zero vol.
+- **Regime filter:** if the median symbol's score is clearly positive
+  (> 0.15, a broad uptrend rather than noise), hold the top 4 symbols at
+  ~24.2% each (near fully invested under the 25% weight cap). Otherwise hold
+  the top 4 at only 10% each and keep ~60% in cash — in a flat or falling
+  tape cash is what beats buy-and-hold, while the small long book still
+  participates if the tape turns.
 - **Hysteresis:** a held symbol still ranked in the top 6 is kept instead of
   churned; 10bps fees each way punish needless rotation.
 - **Disaster guard:** exit to cash if equity falls 18% from its peak,
